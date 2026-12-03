@@ -717,13 +717,34 @@ void main() {
         return result;
     }
 
+    // 打击音峰值超过上限时衰减到安全电平，避免 hit.ogg(peak=1.797) 直连削波爆音。
+    // 只降不升：drag.ogg(peak=0.537) 保持原电平，与 hit 的 RMS 相当，响度匹配。
+    #normalizeClip(clip, ceiling = 0.85) {
+        let peak = 0;
+        for (let ch = 0; ch < clip.numberOfChannels; ch++) {
+            const data = clip.getChannelData(ch);
+            for (let i = 0; i < data.length; i++) {
+                const a = Math.abs(data[i]);
+                if (a > peak) peak = a;
+            }
+        }
+        if (peak > ceiling) {
+            const gain = ceiling / peak;
+            for (let ch = 0; ch < clip.numberOfChannels; ch++) {
+                const data = clip.getChannelData(ch);
+                for (let i = 0; i < data.length; i++) data[i] *= gain;
+            }
+        }
+        return clip;
+    }
+
     async #get_hitsound(key) {
         // === 外部打击音加载（优先） ===
         // 从 StreamingAssets 目录读取 OGG 格式打击音
-        // 命名规则：hit.ogg = 普通点击(tap/hold等)，drag.OGG = 拖拽(drag/exdrag等)
+        // 命名规则：hit.ogg = 普通点击(tap/hold等)，drag.ogg = 拖拽(drag/exdrag等)
         try {
             const isDrag = key.includes("drag");
-            const fileName = isDrag ? "drag.OGG" : "hit.ogg";
+            const fileName = isDrag ? "drag.ogg" : "hit.ogg";
             const externalUrl = this._hitsoundPath + "/" + fileName;
             
 
@@ -732,7 +753,7 @@ void main() {
             if (response.ok) {
                 const arrayBuffer = await response.arrayBuffer();
                 const clip = await this._audioCtx.decodeAudioData(arrayBuffer);
-                return clip;
+                return this.#normalizeClip(clip);
             } else {
             }
         } catch (e) {
@@ -755,7 +776,7 @@ void main() {
         this.#free(audio_ptr);
 
         const clip = await this._audioCtx.decodeAudioData(encoded_audio.buffer);
-        return clip;
+        return this.#normalizeClip(clip);
     }
 
     #create_audio_buffer_source(clip) {
@@ -974,25 +995,14 @@ void main() {
             return;
         }
         try {
+            // AudioContext 可能被浏览器挂起（尤其自动播放策略下）
+            if (this._audioCtx.state === 'suspended') {
+                this._audioCtx.resume().catch(() => {});
+            }
             const source = this._audioCtx.createBufferSource();
             source.buffer = clip;
-            // drag 音效原始音量极低（-25.7dB），需要增益放大到与 hit（-13.7dB）相当
-            if (key.includes("drag")) {
-                // 确保音频上下文已恢复
-                if (this._audioCtx.state === 'suspended') {
-                    this._audioCtx.resume().then(() => {
-                    }).catch(e => {
-                    });
-                }
-                const gainNode = this._audioCtx.createGain();
-                // 计算: 目标补偿 12dB (-25.7dB → -13.7dB), 增益倍数 = 10^(12/20) ≈ 3.98
-                // 原值 3.5 ≈ +10.9dB 补偿，可能仍偏小；调整为 4.5 ≈ +13.1dB 补偿
-                gainNode.gain.value = 4.5; // ≈ +13.1dB 补偿
-                source.connect(gainNode);
-                gainNode.connect(this._audioCtx.destination);
-            } else {
-                source.connect(this._audioCtx.destination);
-            }
+            // 打击音在 #get_hitsound 加载时已统一归一化到 peak=0.85，此处直连即可
+            source.connect(this._audioCtx.destination);
             source.start(0);
         } catch (e) {
             console.error(`[Hitsound] ❌ 播放失败: key=${key}, error=${e.message}`);

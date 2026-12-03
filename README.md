@@ -1,17 +1,26 @@
 # Milthm Web Suite
 
-A browser-based toolset for playing and previewing [Milthm](https://milthm.com/) rhythm game charts. The suite contains two independent players accessible from a shared landing page.
+A browser-based toolset for playing and previewing [Milthm](https://milthm.com/) rhythm game charts. The landing page links to the MilLune Player only. The legacy Rain Player (Unity WebGL) and the score calculator have been retired from the landing page.
 
 ---
 
 ## Contents
 
+Only MilLune Player is linked from the landing page; the legacy Rain Player and score calculator are no longer listed.
+
 ```
 .
-├── index.html              # Landing page — select a player to open
+├── index.html              # Landing page — select a tool to open
 ├── style.css               # Shared stylesheet (design tokens, layout)
-├── MilLune Player/         # Canvas-based chart player with scoring
-└── rain player/            # WebGL-based chart player (Rain engine)
+├── MilLune Player/
+│   ├── index.html          # Player UI + format routing
+│   ├── src/
+│   │   ├── h5bind.js       # Native engine binding
+│   │   ├── rem-engine.js   # REM math port (1:1 with mil_rem.hpp)
+│   │   └── rem-player.js   # REM Canvas renderer
+│   └── build/              # WASM engine
+├── calculator/             # [Retired] Score calculator, kept for reference
+└── rain player/            # [Retired] Legacy Unity WebGL player, kept for reference
 ```
 
 ---
@@ -20,10 +29,18 @@ A browser-based toolset for playing and previewing [Milthm](https://milthm.com/)
 
 ### MilLune Player
 
-A chart player built on the native MilLune engine (WebAssembly + Canvas 2D).
+A chart player with two rendering channels. Formats are detected automatically on load:
+
+| Format | Detection | Renderer |
+|--------|-----------|----------|
+| Milthm native | `meta.json` / `info.json` ZIP, or native JSON | Native MilLune engine (WebAssembly + Canvas 2D) |
+| REM | JSON with `chartStructure.tracks` + numeric `bpm` | `src/rem-player.js` (Canvas 2D, math from `src/rem-engine.js`) |
 
 **Features**
 
+- Drag-and-drop import (`.zip` / `.json`) plus the file picker
+- Automatic format detection and channel routing
+- REM charts: track position / rotation / scale / alpha events and note placement driven by the `mil_rem` math port (28 easings, BPM changes, speed integration)
 - Loads charts packaged as `.zip` (with `meta.json`) or raw `.json` files
 - Supports two ZIP formats: `meta.json` style and `info.json` style (with difficulty selection)
 - Storyboard image loading from within the ZIP archive
@@ -45,7 +62,9 @@ A chart player built on the native MilLune engine (WebAssembly + Canvas 2D).
 
 ---
 
-### Rain Player
+### Rain Player (retired)
+
+> **Deprecated since 2026-11-30.** No longer linked from the landing page. The files remain for reference only; use MilLune Player instead.
 
 A chart player built on the Rain engine, which renders via a Unity WebGL build embedded in an `<iframe>`.
 
@@ -135,6 +154,35 @@ npx serve .
   ]
 }
 ```
+
+### `chart.json` (REM)
+
+Detected by the presence of `chartStructure.tracks` and a numeric top-level `bpm`. Can be loaded directly as a `.json` file, or inside a ZIP (audio / cover are picked up automatically when present).
+
+```json
+{
+  "bpm": 149,
+  "chartStructure": {
+    "subBeats": 48,
+    "bpmChanges": [],
+    "tracks": [
+      {
+        "id": 1,
+        "name": "Track 1",
+        "bindNoteSize": true,
+        "notes": [
+          { "type": 0, "startTime": [3, 4759, 10000], "endTime": [3, 4759, 10000], "speed": 1 }
+        ],
+        "events": {
+          "x": [{ "startTime": [1, 0, 1], "endTime": [3, 4759, 10000], "startValue": 1050, "endValue": 450, "easing": 12 }]
+        }
+      }
+    ]
+  }
+}
+```
+
+Beat triples are `[beat, numerator, denominator]`. Note types: `0` tap, `1` drag, `2` hold. Textures referenced by REM charts are not bundled; the renderer draws the lines and notes procedurally.
 
 ---
 

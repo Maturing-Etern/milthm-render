@@ -1,10 +1,33 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>雨之韵律 · Milthm 谱面播放器</title>
     <link rel="stylesheet" href="./style.css">
+    <style>
+        #dropOverlay {
+            position: fixed; inset: 0; z-index: 9999;
+            background: rgba(10, 14, 23, 0.82);
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            display: none; align-items: center; justify-content: center;
+            pointer-events: none;
+        }
+        #dropOverlay.show { display: flex; }
+        .drop-box {
+            border: 2px dashed rgba(142, 197, 252, 0.55); border-radius: 20px;
+            padding: 3rem 4rem; text-align: center;
+            background: rgba(142, 197, 252, 0.06);
+            box-shadow: 0 0 60px rgba(142, 197, 252, 0.12);
+        }
+        .drop-box .drop-title {
+            font-family: var(--font-bold), sans-serif; font-size: 1.5rem;
+            font-weight: 700; color: #fff; letter-spacing: 0.06em;
+        }
+        .drop-box .drop-hint {
+            margin-top: 0.8rem; font-size: 0.85rem; color: rgba(142, 197, 252, 0.7);
+        }
+    </style>
 </head>
 <body>
 
@@ -12,22 +35,30 @@
 <div class="bg-overlay"></div>
 <canvas id="rain-canvas"></canvas>
 
+<!-- 拖拽导入遮罩 -->
+<div id="dropOverlay">
+    <div class="drop-box">
+        <div class="drop-title">松开鼠标导入谱面</div>
+        <div class="drop-hint">支持 .zip / .json</div>
+    </div>
+</div>
+
 <div class="app-container">
     <!-- 导航栏 -->
     <div class="navbar">
         <div class="logo">
-            <span class="logo-icon">🌧️</span>
+            <span class="logo-icon"></span>
             <span class="logo-text">MilLune Player</span>
         </div>
         <div class="controls">
             <label class="upload-btn">
-                📁 选择谱面
+                选择谱面
                 <input type="file" id="file-input" accept=".zip,.json">
             </label>
             <span id="fileName" class="file-info">未选择文件</span>
 
             <div class="ratio-control">
-                <label>📐 比例</label>
+                <label>比例</label>
                 <select id="presetRatio" class="ratio-select">
                     <option value="16:9">16:9</option>
                     <option value="4:3">4:3</option>
@@ -48,15 +79,15 @@
             </div>
 
             <div class="action-buttons">
-                <button id="playBtn" class="action-btn play">▶️ 播放</button>
-                <button id="reloadBtn" class="action-btn reset">🔄 重置</button>
-                <button id="fullscreenBtn" class="action-btn fullscreen" title="全屏/退出 (F11)">⛶ 全屏</button>
-                <button id="stopBtn" class="action-btn stop" title="结束播放">⏹️ 停止</button>
+                <button id="playBtn" class="action-btn play">播放</button>
+                <button id="reloadBtn" class="action-btn reset">重置</button>
+                <button id="fullscreenBtn" class="action-btn fullscreen" title="全屏/退出 (F11)">全屏</button>
+                <button id="stopBtn" class="action-btn stop" title="结束播放">停止</button>
             </div>
 
-            <button id="libraryBtn" class="info-link" title="曲库（收藏/最近/成绩）">📚 曲库</button>
-            <button id="settingsBtn" class="info-link" title="游玩设置">⚙️ 设置</button>
-            <button id="infoBtn" class="info-link">📋 格式说明</button>
+            <button id="libraryBtn" class="info-link" title="曲库（收藏/最近/成绩）">曲库</button>
+            <button id="settingsBtn" class="info-link" title="游玩设置">设置</button>
+            <button id="infoBtn" class="info-link">格式说明</button>
         </div>
     </div>
 
@@ -67,7 +98,7 @@
             <canvas id="main-canvas" style="display: none; max-width: 100%; max-height: 100%;"></canvas>
             <!-- 初始提示 -->
             <div id="initialPrompt" style="text-align: center; color: rgba(200,196,240,0.55);padding: 2rem;">
-                <div style="font-size: 3rem; margin-bottom: 1rem;">🎵</div>
+                <div style="font-size: 3rem; margin-bottom: 1rem;"></div>
                 <p style="font-size: 1.05rem;font-weight:500;color:#2c3e50;">选择 Milthm 谱面文件开始游玩</p>
                 <p style="font-size: 0.8rem; margin-top: 0.5rem;color:rgba(0,0,0,0.45);">支持 .zip / .json 格式</p>
             </div>
@@ -76,7 +107,7 @@
 
     <!-- 状态栏 -->
     <div class="status-bar">
-        <span class="status-msg" id="statusMsg">💧 等待选择谱面文件</span>
+        <span class="status-msg" id="statusMsg">等待选择谱面文件</span>
         <div class="status-indicator"></div>
     </div>
 </div>
@@ -84,13 +115,13 @@
 <!-- 弹窗 -->
 <div id="infoModal" class="modal">
     <div class="modal-content">
-        <h3>📋 谱面格式要求</h3>
+        <h3>谱面格式要求</h3>
         <p>MilLune Player 需要 <strong>Milthm 标准格式</strong> 的谱面包。</p>
         <p>ZIP 文件必须包含：</p>
         <p>• <code>meta.json</code> - 谱面元数据</p>
         <p>• <code>music.ogg</code> 或 <code>music.mp3</code> - 音频文件</p>
         <p>• <code>chart/*.json</code> - 谱面数据</p>
-        <p style="margin-top: 1rem;">💡 提示：使用 Rain Editor 导出谱面</p>
+        <p style="margin-top: 1rem;">提示：使用 Rain Editor 导出谱面</p>
         <button class="modal-close" id="closeModal">明白了</button>
     </div>
 </div>
@@ -98,11 +129,11 @@
 <!-- 设置弹窗 -->
 <div id="settingsModal" class="modal">
     <div class="modal-content settings-content">
-        <h3>⚙️ 游玩设置</h3>
+        <h3>游玩设置</h3>
 
         <div class="setting-row">
             <div class="setting-label">
-                <span class="setting-name">⏱️ 延迟调整</span>
+                <span class="setting-name">延迟调整</span>
                 <span class="setting-desc">音画同步微调（毫秒，正=判定提前）</span>
             </div>
             <div class="setting-input">
@@ -113,7 +144,7 @@
 
         <div class="setting-row">
             <div class="setting-label">
-                <span class="setting-name">⏩ 游玩倍速</span>
+                <span class="setting-name">游玩倍速</span>
                 <span class="setting-desc">0.5x ~ 2.0x</span>
             </div>
             <div class="setting-input">
@@ -124,7 +155,7 @@
 
         <div class="setting-row">
             <div class="setting-label">
-                <span class="setting-name">🌙 背景亮度</span>
+                <span class="setting-name">背景亮度</span>
                 <span class="setting-desc">调整背景明暗</span>
             </div>
             <div class="setting-input">
@@ -135,7 +166,7 @@
 
         <div class="setting-row">
             <div class="setting-label">
-                <span class="setting-name">🤖 自动演示</span>
+                <span class="setting-name">自动演示</span>
                 <span class="setting-desc">开启后自动游玩谱面</span>
             </div>
             <div class="setting-input">
@@ -153,17 +184,17 @@
 <!-- 曲库弹窗 -->
 <div id="libraryModal" class="modal">
     <div class="modal-content library-content">
-        <h3>📚 曲库</h3>
+        <h3>曲库</h3>
 
         <div class="library-tabs">
-            <button class="library-tab active" data-tab="fav">⭐ 收藏</button>
-            <button class="library-tab" data-tab="recent">🕒 最近</button>
-            <button class="library-tab" data-tab="scores">🏆 成绩</button>
+            <button class="library-tab active" data-tab="fav">收藏</button>
+            <button class="library-tab" data-tab="recent">最近</button>
+            <button class="library-tab" data-tab="scores">成绩</button>
         </div>
 
         <div class="library-body">
             <div id="lib-fav" class="library-pane active">
-                <p class="library-empty" id="fav-empty">还没有收藏的谱面。<br>游玩时点击「⭐ 收藏」即可保存到曲库。</p>
+                <p class="library-empty" id="fav-empty">还没有收藏的谱面。<br>游玩时点击「收藏」即可保存到曲库。</p>
                 <div id="fav-list" class="library-list"></div>
             </div>
             <div id="lib-recent" class="library-pane">
@@ -260,7 +291,7 @@
 
             <!-- 按钮 -->
             <div class="result-actions">
-                <button id="resultFavBtn" class="result-btn fav-btn">⭐ 收藏本曲</button>
+                <button id="resultFavBtn" class="result-btn fav-btn">收藏本曲</button>
                 <button id="resultRetryBtn" class="result-btn retry-btn">再来一次</button>
                 <button id="resultCloseBtn" class="result-btn close-btn">关闭</button>
             </div>
@@ -276,6 +307,15 @@
 <script>
 (function() {
     // ========== 雨滴特效 - 内存优化版 ==========
+    // REM 渲染模块的 28 缓动曲线，异步加载后替换线性 fallback
+    let remEaseFn = (_idx, x) => x;
+    import('./src/rem-engine.js?v=' + Date.now())
+        .then(m => {
+            remEaseFn = m.remEase;
+            window.RemAlgo = { remEase: m.remEase, evalProp: m.evalProp, RemChart: m.RemChart };
+        })
+        .catch(() => {});
+
     const canvas = document.getElementById('rain-canvas');
     const ctx = canvas.getContext('2d', { alpha: true });
 
@@ -301,9 +341,9 @@
 
     const RAIN_COUNT = 120;         // 稍微减少数量（视觉差异不大）
 
-    // 使用 Float32Array 存储雨滴属性：[x, y, length, speed, opacity, colorIdx]
-    // 每个雨滴6个float，连续存储，缓存友好
-    const STRIDE = 6;
+    // 使用 Float32Array 存储雨滴属性：[x, y, length, speed, opacity, colorIdx, easeIdx, phase]
+    // 每个雨滴8个float，连续存储，缓存友好
+    const STRIDE = 8;
 
     function resizeCanvas() {
         width = window.innerWidth;
@@ -326,6 +366,8 @@
             raindrops[base + 4] = opacity;                                         // opacity
             const cidx = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? 1 : Math.random() < 0.8 ? 2 : 3;
             raindrops[base + 5] = cidx;                                           // colorIdx
+            raindrops[base + 6] = 1 + Math.floor(Math.random() * 28);             // easeIdx (REM 28 curves)
+            raindrops[base + 7] = Math.random();                                   // phase
             // 预构建完整颜色字符串
             const extra = (cidx === 3) ? 0.1 : 0;
             dropColors[i] = COLOR_POOL[cidx] + (opacity + extra).toFixed(3) + COLOR_SUFFIX;
@@ -343,11 +385,20 @@
         for (let i = 0; i < RAIN_COUNT; i++) {
             const base = i * STRIDE;
 
-            // 更新位置
-            raindrops[base + 1] += raindrops[base + 3]; // y += speed
+            // 更新位置（REM 缓动调制速度：0.6x~1.4x）
+            const easeIdx = raindrops[base + 6] | 0;
+            let phase = raindrops[base + 7] + 0.004;
+            if (phase >= 1) phase -= 1;
+            raindrops[base + 7] = phase;
+            const wave = phase < 0.5
+                ? remEaseFn(easeIdx, phase * 2)
+                : remEaseFn(easeIdx, (1 - phase) * 2);
+            raindrops[base + 1] += raindrops[base + 3] * (0.6 + 0.8 * wave);
             if (raindrops[base + 1] > height + 50) {
                 raindrops[base + 1] = -30;
                 raindrops[base + 0] = Math.random() * width;
+                raindrops[base + 6] = 1 + Math.floor(Math.random() * 28);
+                raindrops[base + 7] = Math.random();
             }
 
             // 绘制（使用预计算值，零内存分配）
@@ -372,7 +423,9 @@
         resizeCanvas();
         if (raindrops) {
             for (let i = 0; i < RAIN_COUNT; i++) {
-                raindrops[i * STRIDE] = Math.random() * width;
+                const b = i * STRIDE;
+                raindrops[b] = Math.random() * width;
+                raindrops[b + 7] = Math.random();
             }
         }
     });
@@ -445,7 +498,7 @@
     function toggleTheaterMode() {
         isTheaterMode = !isTheaterMode;
         appContainer.classList.toggle('theater-mode', isTheaterMode);
-        fullscreenBtn.innerHTML = isTheaterMode ? '⛶ 退出' : '⛶ 全屏';
+        fullscreenBtn.innerHTML = isTheaterMode ? '退出' : '全屏';
         fullscreenBtn.style.background = isTheaterMode ? 'linear-gradient(135deg, var(--rain-sky), var(--rain-teal))' : '';
         fullscreenBtn.style.color = isTheaterMode ? 'white' : '';
 
@@ -522,7 +575,7 @@
             // 状态不同步，更新
             isTheaterMode = isFullscreen;
             appContainer.classList.toggle('theater-mode', isTheaterMode);
-            fullscreenBtn.innerHTML = isTheaterMode ? '⛶ 退出' : '⛶ 全屏';
+            fullscreenBtn.innerHTML = isTheaterMode ? '退出' : '全屏';
             fullscreenBtn.style.background = isTheaterMode ? 'linear-gradient(135deg, var(--rain-sky), var(--rain-teal))' : '';
             fullscreenBtn.style.color = isTheaterMode ? 'white' : '';
             
@@ -641,9 +694,6 @@
     sAutoplay.addEventListener('change', () => {
         els.checkAutoplay.checked = sAutoplay.checked;
     });
-
-    // 启动时应用已保存设置
-    applySettings();
 
     // ========== 曲库（收藏 / 最近 / 成绩 B20）==========
     // --- IndexedDB 封装：存储谱面 zip Blob ---
@@ -778,12 +828,12 @@
             const meta = chart.meta || {};
             div.innerHTML = `
                 <div class="library-item-info">
-                    <div class="library-item-name">🎵 ${escapeHtml(chart.name)}</div>
+                    <div class="library-item-name">${escapeHtml(chart.name)}</div>
                     ${meta.song ? `<div class="library-item-sub">${escapeHtml(meta.song)}${meta.diff ? ' · ' + escapeHtml(meta.diff) : ''}</div>` : ''}
                 </div>
                 <div class="library-item-actions">
                     <button class="lib-btn play">▶ 加载</button>
-                    <button class="lib-btn del" title="取消收藏">✕</button>
+                    <button class="lib-btn del" title="取消收藏">移除</button>
                 </div>`;
             div.querySelector('.play').onclick = () => loadChartFromBlob(chart.name, chart.blob, meta);
             div.querySelector('.del').onclick = async () => {
@@ -803,7 +853,7 @@
             div.className = 'library-item';
             div.innerHTML = `
                 <div class="library-item-info">
-                    <div class="library-item-name">🎵 ${escapeHtml(r.song || r.name)}</div>
+                    <div class="library-item-name">${escapeHtml(r.song || r.name)}</div>
                     <div class="library-item-sub">${escapeHtml(r.name)}${r.diff ? ' · ' + escapeHtml(r.diff) : ''} · ${formatTime(r.time)}</div>
                 </div>`;
             div.querySelector('.library-item-info').onclick = async () => {
@@ -840,7 +890,7 @@
             const gradeCls = getGradeClass(r.grade);
             div.innerHTML = `
                 <div class="library-item-info">
-                    <div class="library-item-name">🎵 ${escapeHtml(r.song || '未知曲目')} <span class="score-grade ${gradeCls}">${escapeHtml(r.grade || '-')}</span></div>
+                    <div class="library-item-name">${escapeHtml(r.song || '未知曲目')} <span class="score-grade ${gradeCls}">${escapeHtml(r.grade || '-')}</span></div>
                     <div class="library-item-sub">${escapeHtml(r.diff || '')} · ${r.score != null ? r.score : '-'} 分 · ${r.acc != null ? r.acc.toFixed(2) + '%' : '-'} · ${formatTime(r.time)}</div>
                 </div>`;
             scoreList.appendChild(div);
@@ -858,7 +908,7 @@
         state.storyboardAssets.clear();
         currentChartName = name;
         currentChartBlob = blob;
-        updateFileBtn(`📄 ${name}`);
+        updateFileBtn(`${name}`);
         // 走 zip 解析流程
         await handleZip(file);
     }
@@ -894,7 +944,9 @@
         currentLevel: null,
         chartInfo: null,  // 主JSON中的谱面信息（name, music_artist, charter, difficulty_name, difficulty等）
         completionStats: null, // 结算数据存储
-        autoResultShown: false // 是否已自动显示结算面板
+        autoResultShown: false, // 是否已自动显示结算面板
+        chartFormat: null,     // 'rem' | 'milthm'
+        remChart: null         // 已解析的 REM chart.json
     };
     // 暴露到全局，便于调试和跨函数访问
     window.state = state;
@@ -940,6 +992,9 @@
         detailMiss: document.getElementById('detailMiss')
     };
 
+    // 启动时应用已保存设置（必须在 els / state 均初始化之后调用）
+    applySettings();
+
     // 为难度选择弹窗添加背景点击关闭功能
     els.levelModal.addEventListener('click', (e) => {
         if (e.target === els.levelModal) {
@@ -959,10 +1014,10 @@
             window.MilLunePlayer = h5bind.default.MilLunePlayer;
             
             state.isEngineReady = true;
-            els.status.textContent = "💧 引擎就绪，请选择谱面文件";
+            els.status.textContent = "引擎就绪，请选择谱面文件";
         } catch (e) {
 
-            els.status.textContent = "❌ 引擎加载失败";
+            els.status.textContent = "引擎加载失败";
         }
     })();
 
@@ -1163,13 +1218,20 @@
                 const audioBlob = meta.audio_file ? await getZipFile(meta.audio_file).async("blob") : null;
                 const illuBlob = meta.image_file ? await getZipFile(meta.image_file).async("blob") : null;
 
+                if (isRemChart(chartJson)) {
+                    acceptRemChart(chartJson, chartBlob, meta.chart_file, audioBlob, meta.audio_file, illuBlob, meta.image_file);
+                    return;
+                }
+
+                state.chartFormat = null;
+                state.remChart = null;
                 state.chartFile = new File([chartBlob], meta.chart_file, {type: "application/json"});
                 state.audioFile = audioBlob ? new File([audioBlob], meta.audio_file, {type: "audio/mpeg"}) : null;
                 state.illuFile = illuBlob ? new File([illuBlob], meta.image_file, {type: "image/png"}) : null;
                 state.zipType = 'meta';
                 state.currentLevel = null;
 
-                updateFileBtn(`📦 ZIP(meta): ${file.name}`);
+                updateFileBtn(`ZIP(meta): ${file.name}`);
                 els.status.textContent = "ZIP 解析成功 (meta.json)";
                 checkReady();
                 return;
@@ -1216,14 +1278,37 @@
                 const audioBlob = audioZipFile ? await audioZipFile.async("blob") : null;
                 const illuBlob = illuZipFile ? await illuZipFile.async("blob") : null;
 
+                state.chartFormat = null;
+                state.remChart = null;
                 state.chartFile = new File([chartBlob], "beatmap.json", {type: "application/json"});
                 state.audioFile = audioBlob ? new File([audioBlob], "song.ogg", {type: "audio/ogg"}) : null;
                 state.illuFile = illuBlob ? new File([illuBlob], "illu.png", {type: "image/png"}) : null;
 
-                updateFileBtn(`📦 ZIP(info): ${file.name} [${selectedLevel.Difficulty}]`);
+                updateFileBtn(`ZIP(info): ${file.name} [${selectedLevel.Difficulty}]`);
                 els.status.textContent = `已选择: ${selectedLevel.Difficulty}`;
                 checkReady();
                 return;
+            }
+
+            const remFile = zip.file("chart.json") || zip.file("/chart.json");
+            if (remFile) {
+                const json = JSON.parse(await remFile.async("string"));
+                if (isRemChart(json)) {
+                    let audioBlob = null, audioName = null, illuBlob = null, illuName = null;
+                    for (const f of Object.values(zip.files)) {
+                        if (f.dir) continue;
+                        if (!audioBlob && /\.(mp3|ogg|wav|flac|m4a)$/i.test(f.name)) {
+                            audioBlob = await f.async("blob");
+                            audioName = f.name.split('/').pop();
+                        }
+                        if (!illuBlob && /\.(png|jpg|jpeg|webp)$/i.test(f.name)) {
+                            illuBlob = await f.async("blob");
+                            illuName = f.name.split('/').pop();
+                        }
+                    }
+                    acceptRemChart(json, await remFile.async("blob"), "chart.json", audioBlob, audioName, illuBlob, illuName);
+                    return;
+                }
             }
 
             throw new Error("ZIP中既没有 meta.json 也没有 info.json");
@@ -1242,43 +1327,180 @@
         state.zipType = null;
         state.zipFiles = null;
         state.currentLevel = null;
+        state.chartFormat = null;
+        state.remChart = null;
         state.storyboardAssets.clear();
         els.fileInput.value = '';
         updateFileBtn("未选择文件");
     }
 
-    // 事件监听
-    els.fileInput.addEventListener('change', async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+    function isRemChart(json) {
+        return !!(json && json.chartStructure && Array.isArray(json.chartStructure.tracks) && typeof json.bpm === 'number');
+    }
 
+    function acceptRemChart(json, chartBlob, name, audioBlob, audioName, illuBlob, illuName) {
+        state.chartFormat = 'rem';
+        state.remChart = json;
+        state.chartFile = new File([chartBlob], name, { type: 'application/json' });
+        state.audioFile = audioBlob ? new File([audioBlob], audioName, { type: 'audio/mpeg' }) : null;
+        state.illuFile = illuBlob ? new File([illuBlob], illuName, { type: 'image/png' }) : null;
+        state.isZipMode = false;
+        state.zipType = null;
+        state.zipFiles = null;
+        state.currentLevel = null;
+        state.storyboardAssets.clear();
+        currentChartName = name;
+        currentChartBlob = state.chartFile;
+        const tracks = json.chartStructure.tracks.length;
+        let notes = 0;
+        for (const tr of json.chartStructure.tracks) notes += (tr.notes || []).length;
+        updateFileBtn(name);
+        els.status.textContent = `REM 谱面：${tracks} 轨 / ${notes} note，点击播放`;
+        checkReady();
+    }
+
+    async function loadRemJson(file) {
+        const text = await file.text();
+        const json = JSON.parse(text);
+        if (!isRemChart(json)) return false;
+        acceptRemChart(json, file, file.name, null, null, null, null);
+        return true;
+    }
+
+    // 统一文件加载入口（选择 / 拖拽共用）
+    async function loadChartFile(file) {
+        if (!file) return;
         if (file.name.endsWith('.zip')) {
-            // 记录当前谱面（可收藏）
             currentChartName = file.name;
             currentChartBlob = file;
             await handleZip(file);
         } else {
+            state.chartFormat = null;
+            state.remChart = null;
+            try {
+                if (await loadRemJson(file)) return;
+            } catch (e) {
+            }
             state.chartFile = file;
             state.isZipMode = false;
             state.zipType = null;
             state.storyboardAssets.clear();
             currentChartName = file.name;
             currentChartBlob = file;
-            updateFileBtn(`📄 ${file.name}`);
+            updateFileBtn(`${file.name}`);
             checkReady();
         }
+    }
+
+    // 事件监听
+    els.fileInput.addEventListener('change', async (e) => {
+        await loadChartFile(e.target.files[0]);
     });
 
+    // 拖拽导入：整页监听
+    (function setupDragDrop() {
+        const overlay = document.getElementById('dropOverlay');
+        let depth = 0;
+        const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+        window.addEventListener('dragenter', (e) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            depth++;
+            overlay.classList.add('show');
+        });
+        window.addEventListener('dragover', (e) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+        });
+        window.addEventListener('dragleave', (e) => {
+            if (!hasFiles(e)) return;
+            depth = Math.max(0, depth - 1);
+            if (depth === 0) overlay.classList.remove('show');
+        });
+        window.addEventListener('drop', (e) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            depth = 0;
+            overlay.classList.remove('show');
+            const file = e.dataTransfer.files[0];
+            if (file) loadChartFile(file);
+        });
+    })();
+
     function checkReady() {
-        const ready = state.isEngineReady && state.chartFile;
+        const ready = (state.isEngineReady || state.chartFormat === 'rem') && state.chartFile;
         els.playBtn.disabled = !ready;
-        if(ready) els.status.textContent = "✅ 文件已加载，点击播放开始游戏";
+        if (ready) {
+            els.status.textContent = state.chartFormat === 'rem'
+                ? `REM 谱面已就绪（${state.remChart.chartStructure.tracks.length} 轨），点击播放`
+                : "文件已加载，点击播放开始游戏";
+        }
+    }
+
+    async function startRemGame() {
+        gameActive = true;
+        checkOrientation();
+        els.loading.style.display = 'flex';
+        state.autoResultShown = false;
+        await new Promise(resolve => setTimeout(resolve, 30));
+
+        try {
+            if (state.playerInstance) {
+                if (typeof state.playerInstance.stop === 'function') state.playerInstance.stop();
+                if (typeof state.playerInstance.destroy === 'function') state.playerInstance.destroy();
+                state.playerInstance = null;
+            }
+            els.initialPrompt.style.display = 'none';
+            els.canvas.style.display = 'block';
+            resizeGameCanvas();
+            window.removeEventListener('resize', resizeGameCanvas);
+            window.addEventListener('resize', resizeGameCanvas);
+
+            const audioUrl = state.audioFile ? URL.createObjectURL(state.audioFile) : null;
+            const illuUrl = state.illuFile ? URL.createObjectURL(state.illuFile) : null;
+            const { RemPlayer } = await import('./src/rem-player.js?v=' + Date.now());
+            state.playerInstance = new RemPlayer({
+                canvas: els.canvas,
+                chart: state.remChart,
+                audioUrl,
+                illuUrl,
+                offset: parseInt(sOffset.value, 10) / 1000,
+                rate: parseFloat(sRate.value),
+                onComplete: (stats) => {
+                    if (state.autoResultShown) return;
+                    state.completionStats = stats;
+                    state.playerInstance._completionStats = stats;
+                    showResultModal(stats);
+                    state.autoResultShown = true;
+                }
+            });
+            await state.playerInstance.init();
+            els.loading.style.display = 'none';
+            state.playerInstance.start();
+
+            const remLoop = () => {
+                if (state.playerInstance && state.chartFormat === 'rem') {
+                    state.playerInstance.render();
+                    requestAnimationFrame(remLoop);
+                }
+            };
+            remLoop();
+        } catch (err) {
+            els.loading.style.display = 'none';
+            alert('REM 启动失败: ' + err.message);
+            quitGame();
+        }
     }
 
     // ========== 游戏控制逻辑 ==========
 
     async function startGame() {
         if (!state.chartFile) return;
+        if (state.chartFormat === 'rem') {
+            await startRemGame();
+            return;
+        }
 
         // 标记游戏进行中，开启横屏提示
         gameActive = true;
@@ -1340,14 +1562,17 @@
 
             state.playerInstance._canvas.addEventListener('completionStats', (event) => {
 
+                // 引擎在结算画面每帧调用 drawCompletionStatus，会反复派发此事件。
+                // 一局只显示一次，后续派发全部忽略，避免关闭后又弹出。
+                if (state.autoResultShown) return;
+
                 // 存储统计数据
                 state.completionStats = event.detail;
                 // 同时存储到实例属性，确保 quitGame 可以访问
                 state.playerInstance._completionStats = event.detail;
                 // 自动显示结算面板（游戏自然结束后的自动结算）
-
                 showResultModal(event.detail);
-                // 标记已自动结算，避免 quitGame 重复显示
+                // 标记已自动结算，避免后续派发和 quitGame 重复显示
                 state.autoResultShown = true;
             });
             
@@ -1842,7 +2067,13 @@
 
     // 结算面板按钮绑定
     if (els.resultCloseBtn) {
-        els.resultCloseBtn.addEventListener('click', closeResultModal);
+        els.resultCloseBtn.addEventListener('click', () => {
+            closeResultModal();
+            // 关闭后引擎残留事件会反复重新弹出结算面板。
+            // 用全新 URL 强制导航（绕过 bfcache/缓存），彻底清掉播放器与事件状态。
+            state.autoResultShown = true;
+            location.replace(location.pathname + '?r=' + Date.now());
+        });
     }
     if (els.resultRetryBtn) {
         els.resultRetryBtn.addEventListener('click', () => {
@@ -1864,7 +2095,7 @@
             };
             try {
                 await idbPutChart(currentChartName, currentChartBlob, meta);
-                resultFavBtn.textContent = '✅ 已收藏';
+                resultFavBtn.textContent = '已收藏';
                 resultFavBtn.disabled = true;
             } catch (err) {
                 alert('收藏失败: ' + err.message);
@@ -1904,7 +2135,7 @@
 
 <!-- 移动端横屏提示遮罩 -->
 <div id="rotate-overlay" class="rotate-overlay" style="display:none;">
-    <div class="rotate-icon">📱</div>
+    <div class="rotate-icon"></div>
     <p class="rotate-title">请旋转手机</p>
     <p class="rotate-sub">Milthm 谱面为横屏设计，竖屏无法正常游玩</p>
 </div>
